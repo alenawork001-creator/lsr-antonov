@@ -160,6 +160,12 @@ def build(src=None):
                 meta['lng'] = round(sum(p[1] for p in pts) / len(pts), 6)
         old_p = next((p for p in old.get('projects', []) if p['id'] == pid), {})
         photos = [u for u, _ in proj_photos.get(pid, Counter()).most_common(MAX_PHOTOS)] or old_p.get('photos', [])
+        # время до метро: самое частое у квартир ЖК (mt — минут, mw — 1 пешком, 0 транспортом)
+        way = Counter((num(x.findtext('Undergrounds/UndergroundInfoSchema/Time'), int),
+                       x.findtext('Undergrounds/UndergroundInfoSchema/TransportType') == 'walk') for x in objs)
+        way = [w for w in way.most_common() if w[0][0]]
+        if way:
+            meta['mt'], meta['mw'] = way[0][0][0], int(way[0][0][1])
         projects.append({'id': pid, **meta, 'photos': photos})
 
     data = {'projects': projects, 'flats': flats}

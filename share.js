@@ -454,6 +454,45 @@ async function makeSpecialStory(f, spec) {
   filePreview({kind: 'story', blob, name: fileBase(f) + '_пентхаус_stories.png', pages: [URL.createObjectURL(blob)]});
 }
 
+/* ---------- Сторис 1080×1920: заголовок и метро сверху, крупная планировка с плашкой площади,
+   внизу фото дома и карточка «стоимость / взнос / платёж» ---------- */
+// что показать в карточке: рассрочка с ежемесячными платежами → скидка → ипотека
+function storyOffer(f) {
+  const L = installmentPlans(f);
+  const p = L.filter(x => x.monthly).sort((a, b) => a.first - b.first)[0] || L.sort((a, b) => a.first - b.first)[0];
+  if (p) return {
+    headline: `РАССРОЧКА СО ВЗНОСОМ ${p.first}%`,
+    rows: [['Стоимость', fmt(p.price)], [`Взнос от ${p.first}%`, fmt(p.now)]],
+    pill: p.monthly ? [`Платёж на ${p.pays} мес.`, `${fmt(p.monthly)}/мес`] : [`Остаток через ${p.n} мес.`, fmt(p.rest)]
+  };
+  if (f.steps.length) return {
+    rows: [['Цена застройщика', fmt(f.pr), true], [CONFIG.discountWith, fmt(f.fp)]],
+    pill: [CONFIG.discountName, discLabel(f)]
+  };
+  const m = mortgageCalc(f.fp);
+  return {
+    rows: [['Стоимость', fmt(f.fp)], ['За м²', fmt(f.fp / f.a)]],
+    pill: [`Семейная ипотека · ${m.rate}%`, `от ${fmt(m.pay)}/мес`]
+  };
+}
+function iconWalk(c, x, y, s, color) {     // человечек или машина — как добираться до метро
+  c.save(); c.strokeStyle = color; c.fillStyle = color; c.lineWidth = s * 0.11; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.arc(x + s * .55, y + s * .13, s * .11, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.moveTo(x + s * .5, y + s * .3); c.lineTo(x + s * .42, y + s * .62); c.lineTo(x + s * .25, y + s * .95);
+  c.moveTo(x + s * .42, y + s * .62); c.lineTo(x + s * .62, y + s * .76); c.lineTo(x + s * .66, y + s * .95);
+  c.moveTo(x + s * .22, y + s * .5); c.lineTo(x + s * .36, y + s * .34); c.lineTo(x + s * .5, y + s * .3); c.lineTo(x + s * .64, y + s * .46); c.lineTo(x + s * .8, y + s * .52);
+  c.stroke(); c.restore();
+}
+function iconCar(c, x, y, s, color) {
+  c.save(); c.fillStyle = color;
+  c.beginPath(); c.roundRect(x + s * .04, y + s * .42, s * .92, s * .36, s * .1); c.fill();
+  c.beginPath(); c.moveTo(x + s * .18, y + s * .44); c.lineTo(x + s * .3, y + s * .18); c.lineTo(x + s * .7, y + s * .18); c.lineTo(x + s * .82, y + s * .44); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x + s * .3, y + s * .25, s * .4, s * .16, s * .03); c.fill();
+  c.beginPath(); c.arc(x + s * .22, y + s * .6, s * .07, 0, Math.PI * 2); c.arc(x + s * .78, y + s * .6, s * .07, 0, Math.PI * 2); c.fill();
+  c.fillStyle = color; c.fillRect(x + s * .1, y + s * .76, s * .16, s * .14); c.fillRect(x + s * .74, y + s * .76, s * .16, s * .14);
+  c.restore();
+}
+
 async function makeStory(f, vi = 0) {
   if (CONFIG.specialStories?.[f.id]) return makeSpecialStory(f, CONFIG.specialStories[f.id]);
   await fontsReady();
@@ -461,116 +500,85 @@ async function makeStory(f, vi = 0) {
   const own = Object.entries(CONFIG.storyPhotoHouse || {}).find(([h]) => f.h.startsWith(h));
   const bg = own ? own[1] : CONFIG.storyPhoto?.[p.name];
   const [rawPlan, logo, bgPhoto] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg'), loadImg(bg?.src)]);
-  const photo = bgPhoto || await loadImg(p.photos[0]), bgX = bgPhoto ? bg.x : 0.5;   // если выбранного фото нет — первое из ЖК
+  const photo = bgPhoto || await loadImg(p.photos[0]), bgX = bgPhoto ? bg.x : 0.5;
   const plan = cleanPlan(f, rawPlan);
   const variants = storyVariants(f), variant = variants[vi];
-  const W = 1080, H = 1920, cx = W / 2;
+  const offer = storyOffer(f);
+  const W = 1080, H = 1920, cx = W / 2, INK = '#141414', GREY = '#6b6a6e';
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
 
-  // фон: уличное фото ЖК на весь кадр, высветлено только там, где идут заголовок и карточки
-  c.fillStyle = '#f4f7fb'; c.fillRect(0, 0, W, H);
-  if (photo) {
-    const k = Math.max(W / photo.naturalWidth, H / photo.naturalHeight), iw = photo.naturalWidth * k, ih = photo.naturalHeight * k;
-    c.imageSmoothingQuality = 'high';
-    c.drawImage(photo, -(iw - W) * (bgX ?? 0.5), (H - ih) / 2, iw, ih);
+  // логотип и заголовок
+  if (logo) contain(c, logo, cx - 120, 34, 240, 64);
+  const famTitle = variant?.own ? variant.own.title : f.fl > CONFIG.viewAboveFloor ? CONFIG.family.viewTitle : CONFIG.family.title;
+  const title = (variant?.family ? famTitle : variant ? variant.title : offer.headline || storyHeadline(f, p)).replace(/!$/, '').toUpperCase();
+  const hl = fitLines(c, title, W - 110, 84, 900), lh = hl.size * 1.1;
+  let y = 120;
+  hl.lines.forEach((l, i) => text(c, l, cx, y + hl.size * 0.82 + i * lh, {size: hl.size, weight: 900, color: INK, align: 'center'}));
+  y += hl.lines.length * lh + 8;
+  const sub = `ЖК «${p.name}» · ${rooms(f)}, ${f.fl} этаж`.toUpperCase();
+  text(c, sub, cx, y + 40, {size: 38, color: '#3a393c', align: 'center', max: W - 110});
+  y += 78;
+
+  // метро: значок и станция, под чертой — время в пути
+  if (p.metro) {
+    const name = p.metro, s = 54;
+    font(c, 44, 700); const nw = c.measureText(name).width, rw = s + 18 + nw;
+    const x0 = cx - rw / 2;
+    iconMetro(c, x0, y + 10, s);
+    text(c, name, x0 + s + 18, y + 54, {size: 44, weight: 700, color: INK});
+    const lw = Math.max(rw + 120, 520);
+    c.fillStyle = '#cfcdc9'; c.fillRect(cx - lw / 2, y + 80, lw, 2);
+    if (p.mt) {
+      const t = `≈ ${p.mt} ${plural(p.mt, 'минута', 'минуты', 'минут')}${p.mw ? ' пешком' : ' на транспорте'}`;
+      font(c, 36, 400); const tw = c.measureText(t).width + 54;
+      (p.mw ? iconWalk : iconCar)(c, cx - tw / 2, y + 96, 42, GREY);
+      text(c, t, cx - tw / 2 + 54, y + 132, {size: 36, color: GREY});
+    }
+    y += 160;
   }
-  const g = c.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, 'rgba(255,255,255,.90)'); g.addColorStop(.2, 'rgba(255,255,255,.78)'); g.addColorStop(.32, 'rgba(255,255,255,.22)');
-  g.addColorStop(.75, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,.35)');
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
 
-  // логотип
-  if (logo) contain(c, logo, cx - 180, 46, 360, 100);
+  // планировка — на всю ширину, до фото
+  const photoTop = 1330, planTop = y + 10, planH = photoTop - 40 - planTop;
+  if (plan) { c.save(); c.globalCompositeOperation = 'multiply'; contain(c, plan, 40, planTop, W - 80, planH); c.restore(); }
+  else text(c, 'Планировка по запросу', cx, planTop + planH / 2, {size: 40, color: GREY, align: 'center'});
+  if (f.bk) { rr(c, W - 236, planTop, 196, 64, 32, SH.red); text(c, 'БРОНЬ', W - 138, planTop + 44, {size: 34, weight: 900, color: '#fff', align: 'center'}); }
 
-  // заголовок-преимущество
-  const soft = !!variant?.soft;
-  const fam = !!variant?.family, hlTop = fam ? 232 : soft ? 180 : 168;     // семейный заголовок: мягче, обычными буквами, с надстрочником
-  const isView = f.fl > CONFIG.viewAboveFloor;
-  const famTitle = variant?.own ? variant.own.title : isView ? CONFIG.family.viewTitle : CONFIG.family.title;
-  const hl = fitLines(c, fam ? famTitle : storyHeadline(f, p, variant), W - (fam || soft ? 160 : 110), fam ? 100 : soft ? 108 : 128, 900);
-  if (variant?.oneLine) {                       // короткий заголовок — одной строкой: уменьшаем шрифт, пока не поместится
-    let size = 120; for (; size > 50; size -= 2) { font(c, size, 900); if (c.measureText(variant.title).width <= W - 90) break; }
-    hl.size = size; hl.lines = [variant.title];
-  }
-  const lh = hl.size * 1.02;
-  c.save(); c.shadowColor = 'rgba(255,255,255,.95)'; c.shadowBlur = 28;     // белое свечение, чтобы заголовок читался на фото
-  if (fam) text(c, CONFIG.family.overline, cx, 206, {size: 40, weight: 900, color: '#9a7640', align: 'center'});
-  hl.lines.forEach((l, i) => text(c, l, cx, hlTop + hl.size * 0.82 + i * lh, {size: hl.size, weight: 900, color: ST.blue, align: 'center'}));
+  // плашка «Площадь» с хвостиком
+  const bw = 290, bh = 150, bx = 30, by = planTop + planH * 0.46;
+  c.save(); c.shadowColor = 'rgba(0,0,0,.18)'; c.shadowBlur = 24; c.shadowOffsetY = 8;
+  rr(c, bx, by, bw, bh, 34, INK);
+  c.beginPath(); c.moveTo(bx + bw - 60, by + 2); c.lineTo(bx + bw + 6, by - 26); c.lineTo(bx + bw - 16, by + 36); c.fill();
   c.restore();
-  let y = hlTop + hl.lines.length * lh + 26;
+  text(c, 'ПЛОЩАДЬ', bx + bw / 2, by + 56, {size: 30, color: '#e6e3de', align: 'center'});
+  text(c, area(f.a), bx + bw / 2, by + 118, {size: 56, weight: 900, color: '#fff', align: 'center', max: bw - 30});
 
-  // планировка
-  const old = f.fp < f.pr ? f.pr : (f.mp && f.mp > f.fp ? f.mp : null);
-  const perkText = storyPerk(f, variant);                 // пустой текст — плашки нет, планировке достаётся её место
-  let perk = fitLines(c, perkText, 760, 84, 900);
-  if (variant?.rooms?.[1] === 0 && perkText) {          // у студий и нижняя плашка — в одну строку
-    let size = 84; for (; size > 36; size -= 2) { font(c, size, 900); if (c.measureText(perkText).width <= 740) break; }
-    perk = {size, lines: [perkText]};
+  // фото дома внизу со скруглённым верхом
+  c.save(); c.beginPath(); c.roundRect(0, photoTop, W, H - photoTop + 60, [48, 48, 0, 0]); c.clip();
+  c.fillStyle = '#d9d6d1'; c.fillRect(0, photoTop, W, H - photoTop);
+  if (photo) {
+    const ph = H - photoTop, k = Math.max(W / photo.naturalWidth, ph / photo.naturalHeight), iw = photo.naturalWidth * k, ih = photo.naturalHeight * k;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(photo, -(iw - W) * (bgX ?? 0.5), photoTop - (ih - ph) / 2, iw, ih);
   }
-  const perkH = !perkText ? 0 : perk.lines.length > 1 ? 190 : 132, perkGap = perkText ? 52 : 12;
-  const cond = lowDown(f) && f.steps.length ? `за наличные или при взносе от ${lowDown(f).fullFrom}%` : '';
-  const priceH = cond ? 272 : 230;
-  const below = 36 + (old ? 128 : 0) + priceH + 34 + perkH + perkGap + 140 + 40;     // всё, что ниже планировки
-  const pw = 860, ph = Math.max(420, Math.min(perkText ? 800 : 920, H - y - below));   // без нижней плашки планировка крупнее
-  softCard(c, cx - pw / 2, y, pw, ph, 48);
-  // плашка над планировкой: «Видовая квартира» (высокий этаж); в семейном варианте это уже сказано в заголовке
-  const badges = [];
-  if (isView && (!fam || variant.own)) badges.push(CONFIG.viewLabel);
-  const stack = badges.length > 1 && !!f.bk;                      // при брони справа плашка «Бронь» — ставим друг под другом
-  const bs = badges.length > 1 && !stack ? 28 : 36;
-  const top2 = !badges.length ? 0 : stack ? 160 : 84;             // место под плашки сверху
-  if (plan) { c.save(); c.globalCompositeOperation = 'multiply'; contain(c, plan, cx - pw / 2 + 36, y + 30 + top2, pw - 72, ph - 60 - top2); c.restore(); }   // белый фон планировки не рисует рамку
-  else text(c, 'Планировка по запросу', cx, y + ph / 2, {size: 40, color: SH.muted, align: 'center'});
-  font(c, bs, 900);
-  const widths = badges.map(t => c.measureText(t).width + (bs > 30 ? 56 : 40));
-  let bxx = f.bk ? cx - pw / 2 + 24 : cx - (widths.reduce((a, w) => a + w, 0) + 12 * (badges.length - 1)) / 2;
-  badges.forEach((t, i) => {
-    const yy = y + 24 + (stack ? i * 76 : 0);
-    rr(c, bxx, yy, widths[i], 68, 34, ST.orange);
-    text(c, t, bxx + widths[i] / 2, yy + 34 + bs * 0.36, {size: bs, weight: 900, color: '#fff', align: 'center'});
-    if (!stack) bxx += widths[i] + 12;
+  c.restore();
+
+  // карточка: стоимость, вторая строка и чёрная плашка
+  const kw = 560, kx = 24, ky = photoTop - 70, rowH = 150, kh = 30 + offer.rows.length * rowH + 175;
+  shadowCard(c, kx, ky, kw, kh, 40, '#fff');
+  offer.rows.forEach(([lab, val, strikeIt], i) => {
+    const yy = ky + 30 + i * rowH;
+    text(c, lab.toUpperCase(), kx + kw / 2, yy + 46, {size: 30, color: GREY, align: 'center', max: kw - 60});
+    const w = text(c, val, kx + kw / 2, yy + 112, {size: 54, weight: 700, color: INK, align: 'center', max: kw - 60});
+    if (strikeIt) { c.save(); c.strokeStyle = ST.strikeRed; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(kx + kw / 2 - w / 2 - 6, yy + 100); c.lineTo(kx + kw / 2 + w / 2 + 6, yy + 86); c.stroke(); c.restore(); }
+    if (i < offer.rows.length - 1) { c.fillStyle = '#e6e3de'; c.fillRect(kx + 50, yy + rowH + 4, kw - 100, 2); }
   });
-  if (f.bk) { rr(c, cx + pw / 2 - 220, y + 24, 196, 64, 32, SH.red); text(c, 'БРОНЬ', cx + pw / 2 - 122, y + 68, {size: 34, weight: 900, color: '#fff', align: 'center'}); }
-  y += ph + 36;
-
-  // цена застройщика (зачёркнута) и цена с нашей скидкой
-  const bw = 900, bx = cx - bw / 2;
-  if (old) {
-    shadowCard(c, bx + 20, y, bw - 40, 150, 32, '#fff', SH.line);
-    const l1 = 'Стоимость на сайте', l2 = 'застройщика';
-    text(c, l1, bx + 66, y + 66, {size: 36, weight: 700, color: ST.ink});
-    text(c, l2, bx + 66, y + 108, {size: 36, weight: 700, color: ST.ink});
-    c.fillStyle = ST.orange; c.fillRect(cx + 10, y + 40, 5, 70);
-    const ow = text(c, fmt(old), bx + bw - 66, y + 92, {size: 52, weight: 700, color: ST.ink, align: 'right', max: bw / 2 - 90});
-    c.save(); c.strokeStyle = ST.strikeRed; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath();
-    c.moveTo(bx + bw - 66 - ow - 6, y + 80); c.lineTo(bx + bw - 60, y + 66); c.stroke(); c.restore();
-    y += 128;
-  }
-  shadowCard(c, bx, y, bw, priceH, 40, ST.peach);
-  text(c, old ? 'Стоимость с НАШЕЙ СКИДКОЙ' : 'Стоимость квартиры', cx, y + 72, {size: 46, weight: 900, color: ST.ink, align: 'center', max: bw - 80});
-  text(c, fmt(f.fp), cx, y + 190, {size: 136, weight: 900, color: ST.blue, align: 'center', max: bw - 70});
-  if (cond) text(c, cond, cx, y + 244, {size: 32, weight: 700, color: ST.ink, align: 'center', max: bw - 80});
-  y += priceH + 34;
-
-  // второе преимущество
-  if (perkText) rr(c, cx - 400, y, 800, perkH, 50, ST.peach);
-  const pls = perk.lines.length, plh = perk.size * 1.1;
-  if (perkText) perk.lines.forEach((l, i) => text(c, l, cx, y + perkH / 2 + perk.size * 0.36 + (i - (pls - 1) / 2) * plh, {size: perk.size, weight: 900, color: ST.blue, align: 'center', max: 780}));
-  y += perkH + perkGap;
-
-  // две карточки
-  const cw = 440, ch = 140, gap = 20, c1 = cx - cw - gap / 2, c2 = cx + gap / 2;
-  [[c1, iconMetro, p.metro ? 'м. ' + p.metro : 'Москва', 'метро рядом'],
-   [c2, iconHouse, ...handover(f)]].forEach(([x, icon, t1, t2]) => {
-    shadowCard(c, x, y, cw, ch, 32, 'rgba(255,255,255,.92)', SH.line);
-    icon(c, x + 34, y + ch / 2 - 40, 80);
-    c.fillStyle = ST.orange; c.fillRect(x + 140, y + 34, 4, ch - 68);
-    if (t2) {
-      text(c, t1, x + 166, y + ch / 2 - 6, {size: 38, weight: 900, color: ST.ink, max: cw - 190});
-      text(c, t2, x + 166, y + ch / 2 + 40, {size: 30, weight: 700, color: SH.muted, max: cw - 190});
-    } else text(c, t1, x + 166, y + ch / 2 + 14, {size: 40, weight: 900, color: ST.ink, max: cw - 190});
-  });
+  const py = ky + 30 + offer.rows.length * rowH + 4;
+  rr(c, kx + 22, py, kw - 44, 150, 34, INK);
+  text(c, offer.pill[0].toUpperCase(), kx + kw / 2, py + 54, {size: 30, color: '#e6e3de', align: 'center', max: kw - 90});
+  text(c, offer.pill[1], kx + kw / 2, py + 116, {size: 54, weight: 900, color: '#fff', align: 'center', max: kw - 90});
+  if (lowDown(f) && f.steps.length && !installmentPlans(f).length) text(c, `за наличные или при взносе от ${lowDown(f).fullFrom}%`, kx + kw / 2, ky + kh + 40, {size: 28, weight: 700, color: '#fff', align: 'center', max: kw});
 
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   filePreview({kind: 'story', blob, name: fileBase(f) + (variant ? '_' + variant.tab.replace(/ /g, '_') : '') + '_stories.png', pages: [URL.createObjectURL(blob)],
