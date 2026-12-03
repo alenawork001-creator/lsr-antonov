@@ -42,6 +42,20 @@ PROJECTS = {
 }
 MAX_PHOTOS = 8
 
+# Парксайд, 2 очередь: в фиде у этих квартир нет планировок. Берём их из каталога очереди
+# (планировки plans2/<корпус>-<номер>.jpg, вид из окна, поэтажные планы book/p-NN.jpg).
+PARKSIDE2 = {
+    'project': '3984844',
+    'source': 'https://nmsvglgf-hub.github.io/parkside/',
+    # квартиры, которых нет в каталоге очереди: та же планировка из каталога «Простора»
+    'fallback': 'https://alenawork001-creator.github.io/lsr-prostor/lsr/parkside2/plans/{k}-{n}.jpg',
+    'due': ('3 кв. 2028', 20283),          # в фиде у 2 очереди ошибочно стоит срок 1 очереди («дом сдан»)
+    # страница поэтажного плана: корпус → [этаж с, этаж по, страница]
+    'floors': {1: [(2, 2, 3), (3, 18, 4), (19, 20, 5), (21, 22, 6)], 2: [(1, 2, 7), (3, 18, 8), (19, 20, 9), (21, 22, 10)],
+               3: [(1, 2, 11), (3, 19, 12), (20, 21, 13), (22, 27, 14), (28, 28, 15)]},
+}
+VIEWS = {'лес': 'на лес', 'улица': 'на улицу', 'парк': 'на парк', 'двор': 'во двор'}
+
 DECOR = {'without': 'Без отделки', 'rough': 'Черновая отделка', 'preFine': 'Предчистовая отделка',
          'fine': 'Чистовая отделка', 'fineWithFurniture': 'Отделка с мебелью', 'design': 'Дизайнерская отделка'}
 QUARTER = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4}
@@ -127,6 +141,66 @@ def prune(folder, keep):
             os.remove(os.path.join(d, name))
 
 
+def parkside2_catalog():
+    """Каталог 2 очереди: {(корпус, номер): данные}. Новые планировки докачиваются в parkside2/."""
+    saved = os.path.join(ROOT, 'parkside2', 'catalog.json')
+    page = fetch(PARKSIDE2['source'])
+    m = re.search(rb'const DATA = (\[.*?\]);', page or b'')
+    if m:
+        cat = json.loads(m.group(1).decode('utf-8'))
+        os.makedirs(os.path.dirname(saved), exist_ok=True)
+        with open(saved, 'w', encoding='utf-8') as fh:
+            json.dump(cat, fh, ensure_ascii=False)
+    else:
+        try:
+            with open(saved, encoding='utf-8') as fh:
+                cat = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+    need = [x['img'] for x in cat if x.get('img')]
+    need += [f'book/p-{pg:02d}.jpg' for rows in PARKSIDE2['floors'].values() for _, _, pg in rows]
+    def get(rel):
+        path = os.path.join(ROOT, 'parkside2', rel)
+        if os.path.exists(path):
+            return
+        data = fetch(PARKSIDE2['source'] + rel)
+        if data and data[:2] == b'\xff\xd8':
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as fh:
+                fh.write(data)
+    with ThreadPoolExecutor(12) as ex:
+        list(ex.map(get, sorted(set(need))))
+    return {(int(x['k']), str(x['n'])): x for x in cat}
+
+
+def apply_parkside2(f, cat):
+    if f['p'] != PARKSIDE2['project']:
+        return
+    m = re.search(r'2 очередь, корп\. (\d+)', f['h'])
+    if not m:
+        return
+    k = int(m.group(1))
+    f['d'], f['dk'] = PARKSIDE2['due']
+    x = cat.get((k, f['no'])) or {}
+    plan = os.path.join('parkside2', x.get('img') or f'plans2/{k}-{f["no"]}.jpg')
+    path = os.path.join(ROOT, plan)
+    if not os.path.exists(path) and not x:
+        data = fetch(PARKSIDE2['fallback'].format(k=k, n=f['no']), tries=2)
+        if data and data[:2] == b'\xff\xd8':
+            with open(path, 'wb') as fh:
+                fh.write(data)
+    if not f.get('img') and os.path.exists(path):
+        f['img'] = plan
+    if x.get('r') == 'st':
+        f['r'], f['eu'] = 0, 0
+    if x.get('v'):
+        f['view'] = VIEWS.get(x['v'], x['v'])
+    page = next((pg for a, b, pg in PARKSIDE2['floors'].get(k, []) if a <= (f['fl'] or 0) <= b), None)
+    flp = page and os.path.join('parkside2', f'book/p-{page:02d}.jpg')
+    if flp and os.path.exists(os.path.join(ROOT, flp)):
+        f['flp'] = flp
+
+
 def load_feed(src):
     if src:
         with open(src, 'rb') as fh:
@@ -196,12 +270,14 @@ def build(src=None):
     prev = {f['id']: f for f in old.get('flats', [])}
 
     flats, proj_photos, proj_objs = [], {}, {}
+    p2 = parkside2_catalog()
     for o in root.iter('object'):
         if (o.findtext('Category') or '').strip() not in ('newBuildingFlatSale', 'flatSale'):
             continue
         f, photos, obj = parse_flat(o)
         if not f['pr'] or not f['a']:
             continue
+        apply_parkside2(f, p2)
         f['since'] = prev.get(f['id'], {}).get('since') or now
         flats.append(f)
         proj_photos.setdefault(f['p'], Counter()).update(

@@ -19,5 +19,5 @@ jobs:
       - run: |
           git config user.name "flats-bot"
           git config user.email "flats-bot@users.noreply.github.com"
-          git add flats.json plans photos
+          git add flats.json plans photos parkside2
           git diff --cached --quiet || (git commit -m "Обновление квартир из фида" && git push)
