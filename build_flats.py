@@ -6,20 +6,28 @@
 
 Брони: квартира, которая пропала из фида, остаётся в flats.json с пометкой «bk» (время, когда пропала)
 ещё BOOKING_DAYS дней. Если она вернётся в фид — пометка снимается. «since» — когда квартира впервые появилась.
-Нужен только стандартный Python 3.8+.
+Планировки и фото ЖК скачиваются в папки plans/ и photos/ рядом с сайтом: с GitHub Pages они грузятся
+быстрее и надёжнее, чем с сервера фида (особенно с телефона). Фото уменьшаются до PHOTO_MAX пикселей —
+через Pillow (pip install pillow), а на Mac можно и без него (sips). Скачиваются только новые файлы.
 """
+import hashlib
 import json
 import os
+import shutil
+import subprocess
 import re
 import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 FEED_URL = 'https://xml.jcat.ru/f/cian/cbf6e284/6a54c6ece4761/'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flats.json')
 BOOKING_DAYS = 10
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PHOTO_MAX = 1600
 MSK = timezone(timedelta(hours=3))
 
 # Данные о ЖК, которых нет в фиде в готовом виде (адрес без дома, точка на карте, метро).
@@ -52,6 +60,71 @@ def num(s, cast=float):
 
 def yes(s):
     return 1 if (s or '').strip().lower() == 'true' else 0
+
+
+def fetch(url, tries=3):
+    for k in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'flats-builder/1.0'})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except Exception:
+            if k == tries - 1:
+                return None
+
+
+def shrink_photo(src, dst):
+    """Уменьшает фото до PHOTO_MAX по длинной стороне и сохраняет в JPEG."""
+    try:
+        from PIL import Image
+        with Image.open(src) as im:
+            im = im.convert('RGB')
+            im.thumbnail((PHOTO_MAX, PHOTO_MAX))
+            im.save(dst, 'JPEG', quality=80, optimize=True, progressive=True)
+        return True
+    except ImportError:
+        if shutil.which('sips'):
+            return subprocess.run(['sips', '-Z', str(PHOTO_MAX), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80',
+                                   src, '--out', dst], capture_output=True).returncode == 0
+    except Exception:
+        pass
+    return False
+
+
+def localize(urls, folder, photo=False):
+    """Скачивает картинки в папку сайта; возвращает {адрес в фиде: путь на сайте}. Что не скачалось — остаётся ссылкой."""
+    os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
+    def one(u):
+        ext = '.jpg' if photo else (os.path.splitext(u.split('?')[0])[1].lower() or '.png')
+        rel = f'{folder}/{hashlib.sha1(u.encode()).hexdigest()[:16]}{ext}'
+        path = os.path.join(ROOT, rel)
+        if os.path.exists(path):
+            return u, rel
+        data = fetch(u)
+        if not data:
+            return u, u
+        if photo:
+            tmp = path + '.src'
+            with open(tmp, 'wb') as fh:
+                fh.write(data)
+            ok = shrink_photo(tmp, path)
+            os.remove(tmp)
+            if not ok:
+                return u, u
+        else:
+            with open(path + '.tmp', 'wb') as fh:
+                fh.write(data)
+            os.replace(path + '.tmp', path)
+        return u, rel
+    with ThreadPoolExecutor(12) as ex:
+        return dict(ex.map(one, sorted(set(urls))))
+
+
+def prune(folder, keep):
+    d = os.path.join(ROOT, folder)
+    for name in os.listdir(d) if os.path.isdir(d) else []:
+        if f'{folder}/{name}' not in keep:
+            os.remove(os.path.join(d, name))
 
 
 def load_feed(src):
@@ -167,6 +240,16 @@ def build(src=None):
         if way:
             meta['mt'], meta['mw'] = way[0][0][0], int(way[0][0][1])
         projects.append({'id': pid, **meta, 'photos': photos})
+
+    # картинки — на сайт
+    plans = localize([f['img'] for f in flats if (f.get('img') or '').startswith('http')], 'plans')
+    for f in flats:
+        f['img'] = plans.get(f.get('img'), f.get('img'))
+    pics = localize([u for p in projects for u in p['photos'] if u.startswith('http')], 'photos', photo=True)
+    for p in projects:
+        p['photos'] = [pics.get(u, u) for u in p['photos']]
+    prune('plans', {f.get('img') for f in flats})
+    prune('photos', {u for p in projects for u in p['photos']})
 
     data = {'projects': projects, 'flats': flats}
     same = json.dumps(data, sort_keys=True) == json.dumps(
