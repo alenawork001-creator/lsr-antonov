@@ -11,7 +11,9 @@ const SH = {
 /* ---------- расчёты ---------- */
 const fmtMln = n => (n / 1e6).toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' млн ₽';
 const flatUrl = f => location.origin + location.pathname + '#kv-' + f.id;
-const fileBase = f => `${PRJ[f.p].name} ${rooms(f)} ${String(f.a).replace('.', ',')} м2 ID${f.id}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_');
+// в промо (PDF, сторис, имена файлов) название ЖК не показываем — и из названия корпуса тоже его убираем
+const houseNoJk = f => { const n = PRJ[f.p]?.name || ''; return n && f.h.toLowerCase().startsWith(n.toLowerCase()) ? f.h.slice(n.length).replace(/^[\s,·-]+/, '') || f.h : f.h; };
+const fileBase = f => `${rooms(f)} ${String(f.a).replace('.', ',')} м2 ID${f.id}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_');
 
 /* ---------- утилиты рисования ---------- */
 function loadImg(src) {
@@ -189,7 +191,7 @@ async function makePdf(f) {
   c.fillStyle = SH.line; c.fillRect(M, 72, W - 2 * M, 1);
 
   // заголовок
-  text(c, `${p.name} · ${f.h}${f.s ? ', секция ' + f.s : ''}`, M, 98, {size: 11, weight: 700, color: SH.blue, max: W - 2 * M});
+  text(c, `${houseNoJk(f)}${f.s ? ', секция ' + f.s : ''}`, M, 98, {size: 11, weight: 700, color: SH.blue, max: W - 2 * M});
   text(c, `${rooms(f)}, ${area(f.a)}`, M, 128, {size: 26, weight: 900});
   let bx = W - M;
   if (f.bk) { font(c, 11, 900); const w = c.measureText('БРОНЬ').width + 20; rr(c, bx - w, 108, w, 24, 12, SH.red); text(c, 'БРОНЬ', bx - w / 2, 124, {size: 11, weight: 900, color: SH.white, align: 'center'}); }
@@ -293,7 +295,7 @@ async function makePdf(f) {
     const c2v = document.createElement('canvas'); c2v.width = W * S; c2v.height = H * S;
     const c2 = c2v.getContext('2d'); c2.scale(S, S); c2.fillStyle = SH.white; c2.fillRect(0, 0, W, H);
     if (logo) contain(c2, logo, M, 22, 150, 40);
-    text(c2, `${p.name} · ${rooms(f)}, ${area(f.a)} · этаж ${f.fl}`, W - M, 46, {size: 11, weight: 700, color: SH.blue, align: 'right', max: W - 2 * M - 170});
+    text(c2, `${rooms(f)}, ${area(f.a)} · этаж ${f.fl}`, W - M, 46, {size: 11, weight: 700, color: SH.blue, align: 'right', max: W - 2 * M - 170});
     c2.fillStyle = SH.line; c2.fillRect(M, 72, W - 2 * M, 1);
     const bh = (H - 72 - 60 - (extra.length - 1) * 18) / extra.length;
     extra.forEach(([im, t], i) => {
@@ -308,7 +310,7 @@ async function makePdf(f) {
     doc.__p2 = c2v.toDataURL('image/jpeg', 0.9);
     doc.addImage(doc.__p2, 'JPEG', 0, 0, W, H);
   }
-  doc.setProperties({title: `${p.name} — ${rooms(f)}, ${area(f.a)}`, author: 'ANTONOV недвижимость'});
+  doc.setProperties({title: `${rooms(f)}, ${area(f.a)}`, author: 'ANTONOV недвижимость'});
   const pages = [cv.toDataURL('image/jpeg', 0.8)];
   if (extra.length) pages.push(doc.__p2);
   filePreview({kind: 'pdf', blob: doc.output('blob'), name: fileBase(f) + '.pdf', pages});
@@ -582,7 +584,7 @@ async function makeStory(f, vi = 0) {
   let y = 120;
   hl.lines.forEach((l, i) => text(c, l, cx, y + hl.size * 0.82 + i * lh, {size: hl.size, weight: 900, color: INK, align: 'center'}));
   y += hl.lines.length * lh + 8;
-  const sub = `ЖК «${p.name}» · ${rooms(f)}, ${f.fl} этаж`.toUpperCase();
+  const sub = `${rooms(f)} · ${f.fl} этаж${f.ff ? " из " + f.ff : ""}`.toUpperCase();
   text(c, sub, cx, y + 40, {size: 38, color: '#3a393c', align: 'center', max: W - 110});
   y += 78;
 
