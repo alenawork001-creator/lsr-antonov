@@ -398,7 +398,7 @@ html.noscroll{overflow:hidden}
 <div class="toast" id="toast" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="share.js?v=48" defer></script>
+<script src="share.js?v=49" defer></script>
 <script>
 /* ===== Настройки агентства. Заполните, когда ЛСР пришлёт условия — блоки появятся сами ===== */
 const CONFIG = {
@@ -442,7 +442,7 @@ const CONFIG = {
   familyByProject: {'Обручева 30': {title: 'Квартира для семьи в ЮЗАО'}},
   // отдельный макет сторис для особых квартир (по ID в фиде): тёмный фон, свои УТП
   specialStories: {
-    '8642522': {overline: 'ДВУХУРОВНЕВАЯ КВАРТИРА', title: 'Последний пентхаус рядом с МГУ', chips: ['2 уровня', 'Камин']}   // Обручева 30, 119,3 м², 57 этаж
+    '8642522': {overline: 'ДВУХУРОВНЕВАЯ КВАРТИРА', title: 'Последний пентхаус рядом с МГУ', chips: ['2 уровня', 'Камин'], bg: {src: 'story/penthouse-obrucheva.jpg', x: 0.47}}   // Обручева 30, 119,3 м², 57 этаж
   },
   // Калькулятор семейной ипотеки в окне квартиры. rates — [подпись, ставка % годовых] по числу детей;
   // limit — максимальная сумма кредита: если не хватает, взнос увеличивается.

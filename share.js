@@ -399,7 +399,7 @@ function iconHouse(c, x, y, s) {   // дом линиями в цвет брен
 /* ---------- особый макет сторис (CONFIG.specialStories): тёмный фон с фото, золотые акценты ---------- */
 async function makeSpecialStory(f, spec) {
   await fontsReady();
-  const p = PRJ[f.p], bg = CONFIG.storyPhoto?.[p.name];
+  const p = PRJ[f.p], bg = spec.bg || CONFIG.storyPhoto?.[p.name];
   const [rawPlan, bgPhoto] = await Promise.all([loadImg(f.img), loadImg(bg?.src)]);
   const photo = bgPhoto || await loadImg(p.photos[0]), plan = cleanPlan(f, rawPlan);
   const W = 1080, H = 1920, cx = W / 2, GOLD = '#e9c481', NIGHT = '8,20,38';
