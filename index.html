@@ -398,7 +398,7 @@ html.noscroll{overflow:hidden}
 <div class="toast" id="toast" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="share.js?v=49" defer></script>
+<script src="share.js?v=51" defer></script>
 <script>
 /* ===== Настройки агентства. Заполните, когда ЛСР пришлёт условия — блоки появятся сами ===== */
 const CONFIG = {
@@ -432,7 +432,7 @@ const CONFIG = {
     'Каширская': '#1E8F3C',     // 2 Замоскворецкая (тёмно-зелёная)
     'Селигерская': '#BED12C'    // 10 Люблинско-Дмитровская (салатовая)
   },
-  storyPhoto: {},   // например 'Лучи': {src: 'https://stat.jcat.ru/…jpg', x: 0.5}
+  storyPhoto: {'Обручева 30': {src: 'story/obrucheva.jpg', x: 0.45}},   // например 'Лучи': {src: 'https://stat.jcat.ru/…jpg', x: 0.5}
   // квартиры выше этого этажа получают в сторис плашку «Видовая планировка»
   viewAboveFloor: 15, viewLabel: 'ВИДОВАЯ КВАРТИРА',
   // квартиры от rooms комнат и от area м² (2-, 3-комнатные и 4+) получают в сторис семейный заголовок
