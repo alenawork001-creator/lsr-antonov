@@ -477,8 +477,9 @@ async function makeSpecialStory(f, spec) {
    внизу фото дома и карточка «стоимость / взнос / платёж» ---------- */
 // что показать в карточке: рассрочка с ежемесячными платежами → скидка → ипотека
 function storyOffer(f) {
+  // та программа рассрочки, что выбрана в окне квартиры (по умолчанию — первая, как и в окне)
   const L = installmentPlans(f);
-  const p = L.filter(x => x.monthly).sort((a, b) => a.first - b.first)[0] || L.sort((a, b) => a.first - b.first)[0];
+  const p = L[ipSel.id === f.id && ipSel.i < L.length ? ipSel.i : 0];
   if (p) return {
     headline: `РАССРОЧКА СО ВЗНОСОМ ${p.first}%`,
     rows: [['Стоимость', fmt(p.price)], [`Взнос от ${p.first}%`, fmt(p.now)]],
