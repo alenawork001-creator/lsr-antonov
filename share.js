@@ -477,22 +477,30 @@ async function makeSpecialStory(f, spec) {
    внизу фото дома и карточка «стоимость / взнос / платёж» ---------- */
 // что показать в карточке: рассрочка с ежемесячными платежами → скидка → ипотека
 function storyOffer(f) {
-  // та программа рассрочки, что выбрана в окне квартиры (по умолчанию — первая, как и в окне)
+  const mode = storyPick.id === f.id ? storyPick.mode : null;   // что агент последним выбрал в окне квартиры
+  // рассрочка — та программа, на которую нажали
   const L = installmentPlans(f);
-  const p = L[ipSel.id === f.id && ipSel.i < L.length ? ipSel.i : 0];
+  const p = mode === 'inst' ? L[ipSel.id === f.id && ipSel.i < L.length ? ipSel.i : 0] : null;
   if (p) return {
     headline: `РАССРОЧКА СО ВЗНОСОМ ${p.first}%`,
-    rows: [['Стоимость', fmt(p.price)], [`Взнос от ${p.first}%`, fmt(p.now)]],
+    rows: [['Стоимость', fmt(p.price)], [`Взнос ${p.first}%`, fmt(p.now)]],
     pill: p.monthly ? [`Платёж на ${p.pays} мес.`, `${fmt(p.monthly)}/мес`] : [`Остаток через ${p.n} мес.`, fmt(p.rest)]
   };
-  if (f.steps.length) return {
-    rows: [['Цена застройщика', fmt(f.pr), true], [CONFIG.discountWith, fmt(f.fp)]],
-    pill: [CONFIG.discountName, discLabel(f)]
-  };
-  const m = mortgageCalc(f.fp);
+  // ипотека — по условиям калькулятора: дети, взнос, срок
+  if (mode === 'mort') {
+    const m = mortgageCalc(f.fp);
+    return {
+      headline: `СЕМЕЙНАЯ ИПОТЕКА ${String(m.rate).replace('.', ',')}%`,
+      rows: [['Стоимость', fmt(f.fp)], [`Взнос ${Math.round(m.down / f.fp * 100)}%`, fmt(m.down)]],
+      pill: [`Платёж · ${MC.years} ${plural(MC.years, 'год', 'года', 'лет')}`, `${fmt(m.pay)}/мес`]
+    };
+  }
+  // ничего не выбрано — только цена: зачёркнутая цена застройщика и итоговая со скидкой
+  const old = f.steps.length ? f.pr : f.mp && f.mp > f.fp ? f.mp : null;
   return {
-    rows: [['Стоимость', fmt(f.fp)], ['За м²', fmt(f.fp / f.a)]],
-    pill: [`Семейная ипотека · ${m.rate}%`, `от ${fmt(m.pay)}/мес`]
+    rows: old ? [['Цена застройщика', fmt(old), true]] : [['За м²', fmt(f.fp / f.a)]],
+    pill: [f.steps.length ? `${CONFIG.discountName} ${discLabel(f)}` : old ? 'Итоговая цена' : 'Стоимость', fmt(f.fp)],
+    cash: true
   };
 }
 function iconWalk(c, x, y, s, color) {     // человечек или машина — как добираться до метро
@@ -648,7 +656,7 @@ async function makeStory(f, vi = 0) {
   rr(c, kx + 22, py, kw - 44, 150, 34, INK);
   text(c, offer.pill[0].toUpperCase(), kx + kw / 2, py + 54, {size: 30, color: '#e6e3de', align: 'center', max: kw - 90});
   text(c, offer.pill[1], kx + kw / 2, py + 116, {size: 54, weight: 900, color: '#fff', align: 'center', max: kw - 90});
-  if (lowDown(f) && f.steps.length && !installmentPlans(f).length) text(c, `за наличные или при взносе от ${lowDown(f).fullFrom}%`, kx + kw / 2, ky + kh + 40, {size: 28, weight: 700, color: '#fff', align: 'center', max: kw});
+  if (offer.cash && lowDown(f) && f.steps.length) text(c, `за наличные или при взносе от ${lowDown(f).fullFrom}%`, kx + kw / 2, ky + kh + 40, {size: 28, weight: 700, color: '#fff', align: 'center', max: kw});
 
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   filePreview({kind: 'story', blob, name: fileBase(f) + (variant ? '_' + variant.tab.replace(/ /g, '_') : '') + '_stories.png', pages: [URL.createObjectURL(blob)],

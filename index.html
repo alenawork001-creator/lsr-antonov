@@ -394,7 +394,7 @@ html.noscroll{overflow:hidden}
 <div class="toast" id="toast" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="share.js?v=44" defer></script>
+<script src="share.js?v=45" defer></script>
 <script>
 /* ===== Настройки агентства. Заполните, когда ЛСР пришлёт условия — блоки появятся сами ===== */
 const CONFIG = {
@@ -593,19 +593,20 @@ function mortgageBlock(f) {
 }
 document.addEventListener('click', e => {
   const k = e.target.closest('[data-kids]'); if (!k) return;
-  MC.kids = +k.dataset.kids; const box = k.closest('.mc');
+  MC.kids = +k.dataset.kids; const box = k.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'};
   box.querySelectorAll('[data-kids]').forEach(b => b.classList.toggle('on', b === k));
   kidBadges(box);
   box.querySelector('.mc-res').innerHTML = mortgageResult(+box.dataset.price);
 });
 document.addEventListener('input', e => {
   const key = e.target.dataset?.mc; if (!key) return;
-  MC[key] = +e.target.value; const box = e.target.closest('.mc');
+  MC[key] = +e.target.value; const box = e.target.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'};
   kidBadges(box);
   box.querySelector(`[data-out=${key}]`).textContent = key === 'years' ? `${MC.years} ${yearsWord(MC.years)}` : MC[key].toLocaleString('ru-RU') + '%';
   box.querySelector('.mc-res').innerHTML = mortgageResult(+box.dataset.price);
 });
 
+let storyPick = {id: null, mode: null};                          // что попадёт в сторис: 'inst' — рассрочка, 'mort' — ипотека, иначе только цена
 let ipSel = {id: null, i: 0};                                    // выбранная программа в открытом окне
 function installmentBlock(f) {
   const L = installmentPlans(f); if (!L.length) return '';
@@ -1085,7 +1086,7 @@ document.addEventListener('click', e => {
   const gi = e.target.closest('.gal img');
   if (gi) { const gp = getP(route()); if (gp?.photos?.length) return photoViewer(gp.photos, +gi.parentElement.dataset.i); }
   const ib = e.target.closest('[data-ip]');
-  if (ib) { ipSel = {id: modalFlat, i: +ib.dataset.ip}; ib.closest('.inst').outerHTML = installmentBlock(BY[modalFlat]); return; }
+  if (ib) { ipSel = {id: modalFlat, i: +ib.dataset.ip}; storyPick = {id: modalFlat, mode: 'inst'}; ib.closest('.inst').outerHTML = installmentBlock(BY[modalFlat]); return; }
   const v = e.target.closest('[data-view]');
   if (v) {   // переключение: планировка / поэтажный план / расположение в доме
     const box = v.closest('.fm-plan');
