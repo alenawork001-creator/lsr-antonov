@@ -366,9 +366,13 @@ function softCard(c, x, y, w, h, r) {
   rr(c, x + 24, y + 24, w - 48, h - 48, r, 'rgba(255,255,255,.64)');
   for (let d = 22; d >= -34; d -= 2) rr(c, x + d, y + d, w - 2 * d, h - 2 * d, r + 24 - d, 'rgba(255,255,255,.045)');
 }
-function iconMetro(c, x, y, s) {   // красная «М» в круге
-  c.save(); c.fillStyle = '#e42313'; c.beginPath(); c.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2); c.fill();
-  text(c, 'М', x + s / 2, y + s * 0.7, {size: s * 0.58, weight: 900, color: '#fff', align: 'center'}); c.restore();
+// «М» в круге цвета линии метро (CONFIG.metroColors); на светлых линиях буква тёмная
+function iconMetro(c, x, y, s, station) {
+  const bg = CONFIG.metroColors?.[station] || '#e42313';
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(bg.slice(i, i + 2), 16));
+  const ink = 0.299 * r + 0.587 * g + 0.114 * b > 170 ? '#1c1b1d' : '#fff';
+  c.save(); c.fillStyle = bg; c.beginPath(); c.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2); c.fill();
+  text(c, 'М', x + s / 2, y + s * 0.7, {size: s * 0.58, weight: 900, color: ink, align: 'center'}); c.restore();
 }
 function iconHouse(c, x, y, s) {   // дом линиями в цвет бренда
   c.save(); c.strokeStyle = ST.blue; c.lineWidth = s * 0.07; c.lineJoin = 'round'; c.beginPath();
@@ -442,7 +446,7 @@ async function makeSpecialStory(f, spec) {
   y += 244 + 36;
 
   const cw = 448, ch = 140, gap = 24;
-  [[cx - cw - gap / 2, iconMetro, p.metro ? 'м. ' + p.metro : 'Москва', 'метро рядом'], [cx + gap / 2, iconHouse, ...handover(f)]].forEach(([x0, icon, t1, t2]) => {
+  [[cx - cw - gap / 2, (c, x, y, sz) => iconMetro(c, x, y, sz, p.metro), p.metro ? 'м. ' + p.metro : 'Москва', 'метро рядом'], [cx + gap / 2, iconHouse, ...handover(f)]].forEach(([x0, icon, t1, t2]) => {
     shadowCard(c, x0, y, cw, ch, 32, 'rgba(255,255,255,.94)');
     icon(c, x0 + 30, y + ch / 2 - 40, 80);
     c.fillStyle = '#c99c4f'; c.fillRect(x0 + 136, y + 34, 4, ch - 68);
@@ -526,7 +530,7 @@ async function makeStory(f, vi = 0) {
     const name = p.metro, s = 54;
     font(c, 44, 700); const nw = c.measureText(name).width, rw = s + 18 + nw;
     const x0 = cx - rw / 2;
-    iconMetro(c, x0, y + 10, s);
+    iconMetro(c, x0, y + 10, s, name);
     text(c, name, x0 + s + 18, y + 54, {size: 44, weight: 700, color: INK});
     const lw = Math.max(rw + 120, 520);
     c.fillStyle = '#cfcdc9'; c.fillRect(cx - lw / 2, y + 80, lw, 2);
