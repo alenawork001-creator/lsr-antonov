@@ -8,14 +8,15 @@
       <stop offset="1" stop-color="#ffffff"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke="url(#g)" stroke-width="4.8" stroke-linejoin="miter" stroke-miterlimit="12" stroke-linecap="butt">
-    <path d="M1.5 44.5 18 4.5 34.5 44.5"/>
-    <path d="M46 44.5V5l26 38.5V4"/>
-    <path d="M78 6.4h30M93 6.4V44.5"/>
-    <ellipse cx="134" cy="24.3" rx="20.6" ry="18.6"/>
-    <path d="M166 44.5V5l26 38.5V4"/>
-    <ellipse cx="223" cy="24.3" rx="20.6" ry="18.6"/>
-    <path d="M251.5 4 268 44 284.5 4"/>
+  <clipPath id="cap"><rect x="-8" y="2.1" width="302" height="44.8"/></clipPath>
+  <g fill="none" stroke="url(#g)" stroke-width="4.8" stroke-linejoin="miter" stroke-miterlimit="20" stroke-linecap="butt" clip-path="url(#cap)">
+    <path d="M1.5 48 18 -0.5 34.5 48"/>
+    <path d="M46 0v49M72 0v49M46 1l26 47"/>
+    <path d="M78 4.5h30M93 0v49"/>
+    <ellipse cx="134" cy="24.5" rx="21.6" ry="20"/>
+    <path d="M166 0v49M192 0v49M166 1l26 47"/>
+    <ellipse cx="223" cy="24.5" rx="21.6" ry="20"/>
+    <path d="M251.5 1 268 49.5 284.5 1"/>
   </g>
   <text x="143" y="83" text-anchor="middle" textLength="282" lengthAdjust="spacing" fill="#bcbcbf"
         font-family="Montserrat,'Century Gothic',Futura,'Helvetica Neue',Arial,sans-serif" font-size="15" font-weight="400">недвижимость</text>

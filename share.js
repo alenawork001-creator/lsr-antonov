@@ -161,7 +161,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 async function makePdf(f) {
   await fontsReady();
   const p = PRJ[f.p];
-  const [rawPlan, logo] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=2')]);
+  const [rawPlan, logo] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=3')]);
   const plan = cleanPlan(f, rawPlan);
   const W = 595, H = 842, S = 3;                    // A4 в пунктах, рисуем в 3× для чёткости
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
@@ -385,7 +385,7 @@ function iconHouse(c, x, y, s) {   // дом линиями в цвет брен
 async function makeSpecialStory(f, spec) {
   await fontsReady();
   const p = PRJ[f.p], bg = CONFIG.storyPhoto?.[p.name];
-  const [rawPlan, logo, bgPhoto] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=2'), loadImg(bg?.src)]);
+  const [rawPlan, logo, bgPhoto] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=3'), loadImg(bg?.src)]);
   const photo = bgPhoto || await loadImg(p.photos[0]), plan = cleanPlan(f, rawPlan);
   const W = 1080, H = 1920, cx = W / 2, GOLD = '#e9c481', NIGHT = '8,20,38';
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -503,7 +503,7 @@ async function makeStory(f, vi = 0) {
   const p = PRJ[f.p];
   const own = Object.entries(CONFIG.storyPhotoHouse || {}).find(([h]) => f.h.startsWith(h));
   const bg = own ? own[1] : CONFIG.storyPhoto?.[p.name];
-  const [rawPlan, logo, bgPhoto] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=2'), loadImg(bg?.src)]);
+  const [rawPlan, logo, bgPhoto] = await Promise.all([loadImg(f.img), loadImg('logo-dark.svg?v=3'), loadImg(bg?.src)]);
   const photo = bgPhoto || await loadImg(p.photos[0]), bgX = bgPhoto ? bg.x : 0.5;
   const plan = cleanPlan(f, rawPlan);
   const variants = storyVariants(f), variant = variants[vi];
