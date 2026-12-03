@@ -68,7 +68,7 @@ function planOnly(im) {
     const ink = new Uint8Array(N);
     for (let i = 0; i < N; i++) {
       const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      if (0.3 * r + 0.59 * g + 0.11 * b < 236 || mx - mn > 10) ink[i] = 1;   // бледно-жёлтая заливка тоже часть квартиры
+      if (0.3 * r + 0.59 * g + 0.11 * b < 236 || mx - mn > 4) ink[i] = 1;   // бледная цветная заливка комнат тоже часть квартиры
     }
     const SAT = m => { const S = new Int32Array((w + 1) * (h + 1)); for (let yy = 0; yy < h; yy++) { let row = 0; for (let xx = 0; xx < w; xx++) { row += m[yy * w + xx]; S[(yy + 1) * (w + 1) + xx + 1] = S[yy * (w + 1) + xx + 1] + row; } } return S; };
     const sum = (S, xa, ya, xb, yb) => S[(yb + 1) * (w + 1) + xb + 1] - S[ya * (w + 1) + xb + 1] - S[(yb + 1) * (w + 1) + xa] + S[ya * (w + 1) + xa];
@@ -94,6 +94,19 @@ function planOnly(im) {
     const sizes = new Int32Array(id + 1); for (let i = 0; i < N; i++) sizes[lab[i]]++;
     const keep0 = new Uint8Array(N); for (let i = 0; i < N; i++) keep0[i] = lab[i] && sizes[lab[i]] >= bestN * 0.35 ? 1 : 0;
     const keep = dilate(keep0, 5);                 // возвращаем тонкие детали у стен: окна, двери, мебель
+    // всё, что внутри стен, — тоже квартира (комнаты бывают залиты почти белым и в «чернила» не попадают).
+    // Зазоры в стенах (окна, двери) закрываем расширением стен на R, затем заливаем фон от краёв картинки:
+    // куда заливка не дошла — квартира; сжатием на R возвращаем её к внешней грани стен.
+    const R = Math.max(8, Math.round(Math.max(w, h) * 0.035));
+    const wall = dilate(keep0, R), out = new Uint8Array(N), q = new Int32Array(N); let qh = 0, qt = 0;
+    const push = j => { if (!wall[j] && !out[j]) { out[j] = 1; q[qt++] = j; } };
+    for (let xx = 0; xx < w; xx++) { push(xx); push((h - 1) * w + xx); }
+    for (let yy = 0; yy < h; yy++) { push(yy * w); push(yy * w + w - 1); }
+    while (qh < qt) { const j = q[qh++], xx = j % w;
+      if (xx > 0) push(j - 1); if (xx < w - 1) push(j + 1); if (j >= w) push(j - w); if (j < N - w) push(j + w); }
+    const inner = new Uint8Array(N); for (let i = 0; i < N; i++) inner[i] = out[i] ? 0 : 1;
+    const filled = erode(inner, R);
+    for (let i = 0; i < N; i++) if (filled[i]) keep[i] = 1;
     // закрашиваем белым всё вне квартиры на полном разрешении
     const o = document.createElement('canvas'); o.width = W0; o.height = H0;
     const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, W0, H0); ox.drawImage(im, 0, 0);
