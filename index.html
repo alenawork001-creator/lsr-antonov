@@ -953,7 +953,7 @@ function flatModal(f) {
     <div class="fm-plan">
       <div class="fm-top">
         <span class="pill">${rooms(f)}</span><span class="pill soft">${esc(f.h.replace(/^ЗИЛАРТ\s+/i, ''))} · этаж ${f.fl}</span>
-        ${f.steps.length && !f.bk ? `<span class="fm-promo"><small>${esc(CONFIG.discountName.toLowerCase())}</small>${discLabel(f).replace(' и −', ' и −')}</span>` : ''}
+        ${f.steps.length && !f.bk ? `<span class="fm-promo"><small>${esc(CONFIG.discountName)}</small>${discLabel(f).replace(' и −', ' и −')}</span>` : ''}
         ${f.bk ? '<span class="fm-promo bk"><small>статус</small>Бронь</span>' : ''}
       </div>
       ${views.length > 1 ? `<div class="fm-views">${views.map(([k, l, u], i) => `<button class="${i ? '' : 'on'}" data-view="${esc(u)}">${l}</button>`).join('')}</div>` : ''}
