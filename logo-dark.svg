@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="160" viewBox="-10 -6 300 80">
+  <!-- ANTONOV недвижимость — тёмный вариант для светлого фона (PDF, сторис) -->
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="276" y2="0">
+      <stop offset="0" stop-color="#9a9a9e"/>
+      <stop offset=".45" stop-color="#5a595d"/>
+      <stop offset=".7" stop-color="#1c1b1d"/>
+      <stop offset="1" stop-color="#1c1b1d"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#g)" stroke-width="3.4" stroke-linejoin="miter" stroke-linecap="butt">
+    <path d="M1 44 17 4 33 44"/>
+    <path d="M43 44V4l26 40V4"/>
+    <path d="M76 5.7h28M90 5.7V44"/>
+    <circle cx="130" cy="24" r="18.3"/>
+    <path d="M159 44V4l26 40V4"/>
+    <circle cx="214" cy="24" r="18.3"/>
+    <path d="M240 4l17 40 17-40"/>
+  </g>
+  <text x="137" y="67" text-anchor="middle" textLength="262" lengthAdjust="spacing" fill="#6b6a6e"
+        font-family="Montserrat,'Century Gothic',Futura,'Helvetica Neue',Arial,sans-serif" font-size="11.5" font-weight="400">недвижимость</text>
+</svg>
