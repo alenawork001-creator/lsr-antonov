@@ -510,6 +510,54 @@ function iconCar(c, x, y, s, color) {
   c.restore();
 }
 
+// значок линии: кружок с номером в цвет линии, у МЦД — скруглённая плашка «D2»; на светлых линиях цифра тёмная
+function lineBadge(c, x, y, s, [no, color, mcd]) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  const ink = 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#1c1b1d' : '#fff';
+  const w = mcd ? s * 1.3 : s;
+  c.save(); c.fillStyle = color; c.beginPath();
+  if (mcd) c.roundRect(x, y, w, s, s * 0.28); else c.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2);
+  c.fill(); c.restore();
+  text(c, no, x + w / 2, y + s * 0.68, {size: s * (no.length > 2 ? 0.42 : 0.5), weight: 900, color: ink, align: 'center'});
+  return w;
+}
+// строка метро для сторис; возвращает y под ней
+function metroRow(c, near, cx, y, maxW, INK, GREY) {
+  let st = near.st.slice(), size, s, gap, widths;
+  const measure = () => {
+    widths = st.map(x => { font(c, size, 700); return x.l.reduce((a, l) => a + (l[2] ? s * 1.3 : s) + 8, 0) + 6 + c.measureText(x.n).width; });
+    return widths.reduce((a, w) => a + w, 0) + gap * (st.length - 1);
+  };
+  for (;;) {                                  // уменьшаем шрифт; если всё равно не влезает — убираем дальнюю станцию
+    for (size = 42; size >= 32; size -= 2) { s = size * 1.2; gap = size * 0.9; if (measure() <= maxW) break; }
+    if (measure() <= maxW || st.length === 1) break;
+    st.pop();
+  }
+  const total = measure();
+  let x = cx - total / 2;
+  st.forEach((st1, i) => {
+    st1.l.forEach(l => { x += lineBadge(c, x, y + 8, s, l) + 8; });
+    text(c, st1.n, x + 6, y + 8 + s * 0.78, {size, weight: 700, color: INK});
+    x += widths[i] - st1.l.reduce((a, l) => a + (l[2] ? s * 1.3 : s) + 8, 0) + gap;
+  });
+  y += s + 24;
+  const lw = Math.min(maxW, Math.max(total + 60, 560));
+  c.fillStyle = '#cfcdc9'; c.fillRect(cx - lw / 2, y, lw, 2);
+  // сколько идти и ехать
+  const parts = [];
+  if (near.walk) parts.push([iconWalk, `≈ ${near.walk} мин пешком`]);
+  if (near.drive) parts.push([iconCar, `≈ ${near.drive[0]}–${near.drive[1]} мин на машине`]);
+  font(c, 34, 400);
+  const pw = parts.map(([, t]) => 50 + c.measureText(t).width), sep = 56;
+  let px = cx - (pw.reduce((a, w) => a + w, 0) + sep * (parts.length - 1)) / 2;
+  parts.forEach(([icon, t], i) => {
+    icon(c, px, y + 16, 40, GREY);
+    text(c, t, px + 50, y + 50, {size: 34, color: GREY});
+    px += pw[i] + sep;
+  });
+  return y + 84;
+}
+
 async function makeStory(f, vi = 0) {
   if (CONFIG.specialStories?.[f.id]) return makeSpecialStory(f, CONFIG.specialStories[f.id]);
   await fontsReady();
@@ -538,8 +586,10 @@ async function makeStory(f, vi = 0) {
   text(c, sub, cx, y + 40, {size: 38, color: '#3a393c', align: 'center', max: W - 110});
   y += 78;
 
-  // метро: значок и станция, под чертой — время в пути
-  if (p.metro) {
+  // метро: ближайшие станции с номерами линий в их цветах, под чертой — сколько идти и ехать
+  if (p.near?.st?.length) {
+    y = metroRow(c, p.near, cx, y, W - 90, INK, GREY);
+  } else if (p.metro) {
     const name = p.metro, s = 54;
     font(c, 44, 700); const nw = c.measureText(name).width, rw = s + 18 + nw;
     const x0 = cx - rw / 2;

@@ -12,6 +12,7 @@
 """
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -54,6 +55,13 @@ PARKSIDE2 = {
     'floors': {1: [(2, 2, 3), (3, 18, 4), (19, 20, 5), (21, 22, 6)], 2: [(1, 2, 7), (3, 18, 8), (19, 20, 9), (21, 22, 10)],
                3: [(1, 2, 11), (3, 19, 12), (20, 21, 13), (22, 27, 14), (28, 28, 15)]},
 }
+# Схема метро (линии, цвета, станции с координатами) — открытый справочник hh.ru; копия лежит в metro.json
+METRO_URL = 'https://api.hh.ru/metro/1'
+# номера линий, как на схеме Московского метро (у справочника свои коды)
+LINE_NO = {'133': '8А', '95': '14', '97': '11', '98': '15', '137': '16', '171': '17',
+           '131': 'D1', '132': 'D2', '135': 'D3', '136': 'D4'}
+METRO_MAX_KM = 2.2       # станции дальше не показываем
+METRO_SHOW = 3           # сколько станций в строке сторис
 VIEWS = {'лес': 'на лес', 'улица': 'на улицу', 'парк': 'на парк', 'двор': 'во двор'}
 
 DECOR = {'without': 'Без отделки', 'rough': 'Черновая отделка', 'preFine': 'Предчистовая отделка',
@@ -201,6 +209,67 @@ def apply_parkside2(f, cat):
         f['flp'] = flp
 
 
+def metro_lines():
+    saved = os.path.join(ROOT, 'metro.json')
+    raw = fetch(METRO_URL)
+    try:
+        lines = json.loads(raw.decode('utf-8'))['lines']
+        lines = [{'id': l['id'], 'c': '#' + l['hex_color'].upper(), 'name': l['name'].strip(),
+                  'st': [[x['name'], x['lat'], x['lng']] for x in l['stations'] if x.get('lat')]} for l in lines]
+        with open(saved, 'w', encoding='utf-8') as fh:
+            json.dump(lines, fh, ensure_ascii=False)
+        return lines
+    except Exception:
+        try:
+            with open(saved, encoding='utf-8') as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return []
+
+
+def dist_m(a, b, c, d):
+    x = math.radians(d - b) * math.cos(math.radians((a + c) / 2))
+    return 6371000 * math.hypot(x, math.radians(c - a))
+
+
+def nearby_metro(lat, lng, lines, walk_feed=None, main=None):
+    """Ближайшие станции для строки «метро» в сторис: разные линии в приоритете.
+    Возвращает {'st': [{'n': станция, 'l': [[номер, цвет, мцд], …], 'm': метров}], 'walk': мин, 'drive': [от, до]}."""
+    by = {}
+    for l in lines:
+        for name, a, b in l['st']:
+            d = dist_m(lat, lng, a, b)
+            if d > METRO_MAX_KM * 1000 and not (name == main and d < 8000):   # станция из фида — всегда
+                continue
+            x = by.setdefault(name, {'n': name, 'l': [], 'm': d})
+            x['m'] = min(x['m'], d)
+            no = LINE_NO.get(l['id'], l['id'])
+            if no not in [y[0] for y in x['l']]:
+                x['l'].append([no, l['c'], int(no.startswith('D'))])
+    near = sorted(by.values(), key=lambda x: x['m'])
+    if not near:
+        return None
+    first = next((x for x in near if x['n'] == main), near[0])
+    pick, seen = [first], {y[0] for y in first['l']}
+    for x in near:                               # сначала станции новых линий
+        if len(pick) == METRO_SHOW:
+            break
+        if x not in pick and not {y[0] for y in x['l']} <= seen:
+            pick.append(x)
+            seen |= {y[0] for y in x['l']}
+    for x in near:
+        if len(pick) < METRO_SHOW and x not in pick and x['m'] < 1500:
+            pick.append(x)
+    pick.sort(key=lambda x: x['m'])
+    walk = walk_feed or max(3, round(pick[0]['m'] * 1.3 / 75))
+    walk = walk if walk <= 20 else None          # дальше 20 минут пешком не пишем
+    lo = max(3, round(pick[0]['m'] * 1.4 / 450) + 2)            # ~27 км/ч по городу, плюс выезд и парковка
+    drive = [lo, max(lo + 3, round(pick[-1]['m'] * 1.4 / 450) + 3)]
+    for x in pick:
+        x['m'] = round(x['m'])
+    return {'st': pick, 'walk': walk, 'drive': drive}
+
+
 def load_feed(src):
     if src:
         with open(src, 'rb') as fh:
@@ -271,6 +340,7 @@ def build(src=None):
 
     flats, proj_photos, proj_objs = [], {}, {}
     p2 = parkside2_catalog()
+    metro = metro_lines()
     for o in root.iter('object'):
         if (o.findtext('Category') or '').strip() not in ('newBuildingFlatSale', 'flatSale'):
             continue
@@ -315,6 +385,10 @@ def build(src=None):
         way = [w for w in way.most_common() if w[0][0]]
         if way:
             meta['mt'], meta['mw'] = way[0][0][0], int(way[0][0][1])
+        if meta.get('lat') and metro:
+            near = nearby_metro(meta['lat'], meta['lng'], metro, meta.get('mt') if meta.get('mw') else None, meta.get('metro'))
+            if near:
+                meta['near'] = near
         projects.append({'id': pid, **meta, 'photos': photos})
 
     # картинки — на сайт
