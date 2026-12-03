@@ -486,6 +486,15 @@ function storyOffer(f) {
     rows: [['Стоимость', fmt(p.price)], [`Взнос ${p.first}%`, fmt(p.now)]],
     pill: p.monthly ? [`Платёж на ${p.pays} мес.`, `${fmt(p.monthly)}/мес`] : [`Остаток через ${p.n} мес.`, fmt(p.rest)]
   };
+  // траншевая ипотека — с выбранным взносом: платёж в 1-й год и во 2-й
+  if (mode === 'tranche' && trOf(f)) {
+    const x = trancheCalc(f), [s1] = x.stages;
+    return {
+      headline: `ТРАНШЕВАЯ ИПОТЕКА · ВЗНОС ${x.pv}%`,
+      rows: [['Стоимость', fmt(x.P)], [`Взнос ${x.pv}%`, fmt(x.down)]],
+      pill: ['Платёж в 1-й год', `${fmt(s1.pay)}/мес`]
+    };
+  }
   // ипотека — по условиям калькулятора: дети, взнос, срок
   if (mode === 'mort') {
     const m = mortgageCalc(f.fp);

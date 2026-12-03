@@ -252,6 +252,8 @@ html.noscroll{overflow:hidden}
 .ip-tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
 .ip-tabs button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0}
 .ip-tabs button small{font-weight:400;font-size:12px;opacity:.75}
+.pick-hint{font-size:13px;color:var(--muted)}.pick-hint.on{color:var(--accent);font-weight:700}
+.ig .i1.off{background:var(--surface);color:var(--ink)}.ig .i1.off span{color:var(--muted)}
 .ip-tabs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .pline b{white-space:nowrap}
 .fm-total .cond{background:rgba(255,255,255,.16);border-radius:10px;padding:7px 11px;margin-top:6px;font-size:13px;color:#fff}
@@ -268,6 +270,8 @@ html.noscroll{overflow:hidden}
 .mc-range b{min-width:64px;text-align:right;white-space:nowrap}
 .mc-res{display:flex;flex-direction:column;gap:10px}
 .mc-warn,.mc-note{background:var(--accent-soft);border-radius:14px;padding:11px 14px;font-size:13px}
+.tr-stages{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tr-stages .mc-pay b{font-size:24px}
+.fc .tr-card{color:var(--ink)}.fc .tr-card b{color:var(--accent)}
 .mc-pay{background:var(--blue-soft);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
 .mc-pay small,.mc-pay span{font-size:13px;color:var(--muted)}
 .mc-pay b{font-family:var(--display);font-size:30px;line-height:1.15}
@@ -275,9 +279,9 @@ html.noscroll{overflow:hidden}
 .ip-note{background:var(--accent-soft);color:#6e5430;border-radius:14px;padding:10px 14px;font-size:14px;font-weight:700}
 @media (max-width:860px){
   #fm{padding:0;align-items:stretch}
-  .fm-box{grid-template-columns:1fr;grid-template-rows:auto auto;border-radius:0;height:100%;overflow-y:auto;align-content:start;padding:10px}
+  .fm-box{grid-template-columns:1fr;grid-template-rows:max-content max-content;border-radius:0;height:100%;overflow-y:auto;align-content:start;padding:10px}
   .fm-plan{height:min(64vh,540px)}
-  .fm-info{overflow:visible}
+  .fm-info{overflow:visible;min-height:max-content}
   .fm-x{right:18px;top:18px}
   .fm-top{padding-right:50px}
   .fm-promo{margin-left:0}
@@ -394,7 +398,7 @@ html.noscroll{overflow:hidden}
 <div class="toast" id="toast" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="share.js?v=45" defer></script>
+<script src="share.js?v=47" defer></script>
 <script>
 /* ===== Настройки агентства. Заполните, когда ЛСР пришлёт условия — блоки появятся сами ===== */
 const CONFIG = {
@@ -444,6 +448,12 @@ const CONFIG = {
   // limit — максимальная сумма кредита: если не хватает, взнос увеличивается.
   // Москва и МО, договоры с 01.10.2026 (по таблице агентства). rates — [подпись, ставка %, лимит льготного кредита].
   // halfDown: при взносе от 50 % ставка не выше halfRate. Субсидия действует subsidyYears лет, дальше — marketRate %.
+  // Траншевая ипотека (Парксайд, 2 очередь): банк выдаёт кредит частями, платёж первые годы маленький.
+  // Расчёт от цены со скидкой disc %. pvs — варианты взноса; stages — сколько банк выдаёт и от какой суммы считается платёж:
+  // fix — рублей, share — доля цены. Ставка rate %, срок years лет, аннуитет.
+  tranche: {project: 'Парксайд', house: '2 очередь', disc: 5, rate: 18, years: 30, pvs: {
+    30: [{give: {fix: 100000}, base: {fix: 100000}}, {give: {share: 0.2}, base: {fix: 100000, share: 0.2}}],
+    20: [{give: {share: 0.1}, base: {share: 0.1}}, {give: {share: 0.2}, base: {share: 0.3}}]}},
   mortgage: {rates: [['1 ребёнок', 12, 12000000], ['2 ребёнка', 10, 15000000], ['3 ребёнка', 8, 18000000], ['4 ребёнка', 6, 18000000], ['5 и более', 4, 18000000]],
              minDown: 20, maxDown: 90, minYears: 1, maxYears: 30, halfDown: 50, halfRate: 6, subsidyYears: 15, marketRate: 18},
   metrikaId: null,       // Яндекс Метрика: номер счётчика ANTONOV, цели «pdf» и «story» — сколько раз сделали PDF и сторис
@@ -576,6 +586,44 @@ function mortgageResult(price) {
     <div class="mc-line"><span>Первоначальный взнос</span><b>${fmt(x.down)}</b></div>
     <div class="mc-line"><span>Сумма кредита</span><b>${fmt(x.loan)}</b></div>`;
 }
+/* ===== Траншевая ипотека ===== */
+const TR = {pv: 30};
+const trOf = f => { const t = CONFIG.tranche; return t && PRJ[f.p]?.name === t.project && f.h.includes(t.house) ? t : null; };
+const ann = (L, rate, years) => { const r = rate / 100 / 12, n = years * 12; return L > 0 ? (r ? L * r / (1 - Math.pow(1 + r, -n)) : L / n) : 0; };
+function trancheCalc(f, pv = TR.pv) {
+  const t = trOf(f), P = Math.floor(f.pr * (1 - t.disc / 100)), sum = x => (x.fix || 0) + (x.share || 0) * P;
+  const stages = t.pvs[pv].map((st, i) => ({year: i + 1, give: sum(st.give), giveText: st.give.share ? `${Math.round(st.give.share * 100)}% стоимости` : fmt(st.give.fix),
+    pay: Math.round(ann(sum(st.base), t.rate, t.years))}));
+  return {P, pv, down: Math.round(P * pv / 100), loan: P - Math.round(P * pv / 100), stages, rate: t.rate, years: t.years, disc: t.disc};
+}
+function trancheResult(f) {
+  const x = trancheCalc(f);
+  return `<div class="mc-line"><span>Первоначальный взнос ${x.pv}%</span><b>${fmt(x.down)}</b></div>
+    <div class="mc-line"><span>Сумма кредита</span><b>${fmt(x.loan)}</b></div>
+    <div class="tr-stages">${x.stages.map(st => `<div class="mc-pay"><small>${st.year}-й год</small><b>${fmt(st.pay)}</b><span>в месяц · банк выдаёт ${st.year > 1 ? 'ещё ' : ''}${st.giveText}${st.giveText.includes('%') ? ' — ' + fmt(st.give) : ''}</span></div>`).join('')}</div>`;
+}
+function trancheBlock(f) {
+  const t = trOf(f); if (!t) return '';
+  const x = trancheCalc(f);
+  return `<div class="mc num" data-tr="${f.id}">
+    <h2>Траншевая ипотека</h2>
+    <div class="mc-base">Расчёт от цены со скидкой ${t.disc}% — ${fmt(x.P)}. Без удорожания, все скидки сохраняются</div>
+    <small class="mc-lab">Первоначальный взнос</small>
+    <div class="mc-kids">${Object.keys(t.pvs).sort((a, b) => b - a).map(v => `<button type="button" class="${+v === TR.pv && storyPick.id === f.id && storyPick.mode === 'tranche' ? 'on' : ''}" data-trpv="${v}">${v}%</button>`).join('')}</div>
+    <div class="tr-res">${trancheResult(f)}</div>
+    <div class="mc-note">Ставка ${t.rate}%, срок ${t.years} лет, аннуитетный платёж. Кредит выдаётся частями: в первые годы платите только за выданную сумму. Расчёт ориентировочный — точные цифры уточняйте у менеджеров на проекте.</div>
+  </div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-trpv]'); if (!b) return;
+  const again = b.classList.contains('on');
+  TR.pv = +b.dataset.trpv; storyPick = again ? {id: null, mode: null} : {id: modalFlat, mode: 'tranche'};
+  const box = b.closest('.mc');
+  box.querySelectorAll('[data-trpv]').forEach(x => x.classList.toggle('on', !again && x === b));
+  const ins = document.querySelector('.fm-box .inst'); if (ins) ins.outerHTML = installmentBlock(BY[modalFlat]);
+  box.querySelector('.tr-res').innerHTML = trancheResult(BY[modalFlat]);
+});
+
 function mortgageBlock(f) {
   const M = CONFIG.mortgage;
   return `<div class="mc num" data-price="${f.fp}">
@@ -593,33 +641,40 @@ function mortgageBlock(f) {
 }
 document.addEventListener('click', e => {
   const k = e.target.closest('[data-kids]'); if (!k) return;
-  MC.kids = +k.dataset.kids; const box = k.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'};
+  MC.kids = +k.dataset.kids; const box = k.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'}; offPicks();
   box.querySelectorAll('[data-kids]').forEach(b => b.classList.toggle('on', b === k));
   kidBadges(box);
   box.querySelector('.mc-res').innerHTML = mortgageResult(+box.dataset.price);
 });
 document.addEventListener('input', e => {
   const key = e.target.dataset?.mc; if (!key) return;
-  MC[key] = +e.target.value; const box = e.target.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'};
+  MC[key] = +e.target.value; const box = e.target.closest('.mc'); storyPick = {id: modalFlat, mode: 'mort'}; offPicks();
   kidBadges(box);
   box.querySelector(`[data-out=${key}]`).textContent = key === 'years' ? `${MC.years} ${yearsWord(MC.years)}` : MC[key].toLocaleString('ru-RU') + '%';
   box.querySelector('.mc-res').innerHTML = mortgageResult(+box.dataset.price);
 });
 
-let storyPick = {id: null, mode: null};                          // что попадёт в сторис: 'inst' — рассрочка, 'mort' — ипотека, иначе только цена
+let storyPick = {id: null, mode: null};
+// выбрали ипотеку — снять подсветку рассрочки и транша
+function offPicks() {
+  document.querySelectorAll('[data-trpv].on').forEach(x => x.classList.remove('on'));
+  const ins = document.querySelector('.fm-box .inst'); if (ins && ins.querySelector('.ip-tabs .on')) ins.outerHTML = installmentBlock(BY[modalFlat]);
+}                          // что попадёт в сторис: 'inst' — рассрочка, 'mort' — ипотека, иначе только цена
 let ipSel = {id: null, i: 0};                                    // выбранная программа в открытом окне
 function installmentBlock(f) {
   const L = installmentPlans(f); if (!L.length) return '';
   const i = ipSel.id === f.id && ipSel.i < L.length ? ipSel.i : 0, p = L[i];
+  const sel = storyPick.id === f.id && storyPick.mode === 'inst';   // выбрана для сторис
   const about = p.monthly
     ? `Первый взнос ${p.first}%, дальше по ${fmt(p.monthly)} в месяц, весь остаток — на ${p.n}-й месяц.${p.upTo ? ` Расчёт на максимальный срок ${p.n} месяцев.` : ''}`
     : `Без удорожания: ${p.first}% сейчас, остаток одним платежом через ${p.n} ${monthWord(p.n)}, промежуточных платежей нет.`;
   return `<div class="card inst">
     <h2>${L.length > 1 ? 'Рассрочка' : `Рассрочка ${p.first}% / ${100 - p.first}% на ${p.n} ${monthWord(p.n)}`}</h2>
-    ${L.length > 1 ? `<div class="ip-tabs">${L.map((x, k) => `<button class="${k === i ? 'on' : ''}" data-ip="${k}">Взнос ${x.first}%<small>${x.term}</small></button>`).join('')}</div>` : ''}
+    <div class="ip-tabs">${L.map((x, k) => `<button type="button" class="${sel && k === i ? 'on' : ''}" data-ip="${k}">Взнос ${x.first}%<small>${x.term}</small></button>`).join('')}</div>
+    <div class="pick-hint${sel ? ' on' : ''}">${sel ? '✓ Эта рассрочка попадёт в сторис. Нажмите ещё раз, чтобы убрать' : 'Нажмите на программу — её расчёт попадёт в сторис'}</div>
     <p class="muted">${about}</p>
     <div class="ig num">
-      <div class="i1"><small>Сейчас · ${p.first}%</small><b>${fmt(p.now)}</b><span>первоначальный взнос</span></div>
+      <div class="i1${sel ? '' : ' off'}"><small>Сейчас · ${p.first}%</small><b>${fmt(p.now)}</b><span>первоначальный взнос</span></div>
       ${p.pays ? `<div class="i4"><small>Ежемесячно</small><b>${fmt(p.monthly)}</b><span>${p.pays} ${plural(p.pays, 'платёж', 'платежа', 'платежей')}, всего ${fmt(p.pays * p.monthly)}</span></div>` : ''}
       <div class="i2"><small>Остаток · ${p.n}-й месяц</small><b>${fmt(p.rest)}</b><span>${p.when}, при брони сегодня</span></div>
       <div class="i3"><small>Всего</small><b>${fmt(p.price)}</b><span>${p.disc ? `цена со скидкой ${p.disc}%` : f.steps.length ? 'цена ' + esc(CONFIG.discountWith) : 'цена квартиры'}</span></div>
@@ -941,6 +996,7 @@ function fcard(f, multi) {
     ${multi ? `<div class="jk">${esc(PRJ[f.p]?.name || '')}</div>` : ''}<div class="t">${rooms(f)}, ${area(f.a)}</div>
     <div class="m">${esc(f.h)}${f.s ? ', секц. ' + esc(f.s) : ''} · этаж ${f.fl}${f.ff ? ' из ' + f.ff : ''}</div>
     <div class="m">${esc(f.dec)} · ${f.dk && f.dk < NOWQ ? 'дом сдан' : 'сдача ' + esc(f.d)}</div>
+    ${trOf(f) && !f.bk ? `<div class="m tr-card">Транш: от <b>${fmt(Math.min(...Object.keys(CONFIG.tranche.pvs).map(v => trancheCalc(f, +v).stages[0].pay)))}/мес</b> в 1-й год</div>` : ''}
     <div class="prbox">
     ${f.steps.length ? `<div class="old num"><s>${fmt(f.pr)}</s><span class="save">выгода ${fmt(f.pr - f.fp)}</span></div>` : ''}
     <div class="pr num">${fmt(f.fp)}<small>${fmt(f.fp / f.a)}/м²</small></div>
@@ -1001,6 +1057,7 @@ function flatModal(f) {
         <button class="a-story" data-story="${f.id}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><span>Сторис 9:16</span></button>
       </div>
       ${ap ? `<div class="fm-agent num"><span>Цена со скидкой агента ${CONFIG.commission}%<small>−${fmt(f.fp - ap)}</small></span><b>${fmt(ap)}</b></div>` : ''}
+      ${trancheBlock(f)}
       ${installmentBlock(f)}
       ${mortgageBlock(f)}
       ${managersBlock(p.name)}
@@ -1086,7 +1143,13 @@ document.addEventListener('click', e => {
   const gi = e.target.closest('.gal img');
   if (gi) { const gp = getP(route()); if (gp?.photos?.length) return photoViewer(gp.photos, +gi.parentElement.dataset.i); }
   const ib = e.target.closest('[data-ip]');
-  if (ib) { ipSel = {id: modalFlat, i: +ib.dataset.ip}; storyPick = {id: modalFlat, mode: 'inst'}; ib.closest('.inst').outerHTML = installmentBlock(BY[modalFlat]); return; }
+  if (ib) {
+    const k = +ib.dataset.ip, again = ib.classList.contains('on');
+    ipSel = {id: modalFlat, i: k};
+    storyPick = again ? {id: null, mode: null} : {id: modalFlat, mode: 'inst'};   // повторное нажатие — убрать из сторис
+    document.querySelectorAll('[data-trpv]').forEach(x => x.classList.remove('on'));
+    ib.closest('.inst').outerHTML = installmentBlock(BY[modalFlat]); return;
+  }
   const v = e.target.closest('[data-view]');
   if (v) {   // переключение: планировка / поэтажный план / расположение в доме
     const box = v.closest('.fm-plan');
